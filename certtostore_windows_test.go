@@ -24,6 +24,7 @@ import (
 	"io/ioutil"
 	"math/big"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -854,5 +855,46 @@ func TestSetACL_NonRegularFile(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "is not a regular file") {
 		t.Errorf("setACL unexpected error string: got %q, want containing 'is not a regular file'", err)
+	}
+}
+
+func TestIsIgnorableICACLSError(t *testing.T) {
+	exit := func(code int) error {
+		return exec.Command("cmd", "/c", fmt.Sprintf("exit %d", code)).Run()
+	}
+
+	tests := []struct {
+		desc string
+		err  error
+		want bool
+	}{
+		{
+			desc: "nil error",
+			err:  nil,
+			want: false,
+		},
+		{
+			desc: "non-exit error",
+			err:  errors.New("test error"),
+			want: false,
+		},
+		{
+			desc: "exit status 1798 is ignored",
+			err:  exit(1798),
+			want: true,
+		},
+		{
+			desc: "exit status 1 is not ignored",
+			err:  exit(1),
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.desc, func(t *testing.T) {
+			if got := isIgnorableICACLSError(tc.err); got != tc.want {
+				t.Errorf("isIgnorableICACLSError(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
 	}
 }

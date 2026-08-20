@@ -1230,15 +1230,27 @@ func setACL(file, access, sid, perm string) error {
 	// Error 1798 can safely be ignored, because it occurs when trying to set an acl
 	// for a non-existend sid, which only happens for certain permissions needed on later
 	// versions of Windows.
-	if err1, ok := err.(*exec.ExitError); ok && !strings.Contains(err1.Error(), "1798") {
+	if isIgnorableICACLSError(err) {
 		deck.Infof("ignoring error while %sing '%s' access to %s for sid: %v", access, perm, file, sid)
 		return nil
-	} else if err1 != nil {
+	} else if err1, ok := err.(*exec.ExitError); ok {
 		return fmt.Errorf("setACL is unable to %s %s access on %s to sid %s, %v", access, perm, file, sid, err1)
-	} else if !ok && err != nil {
+	} else if err != nil {
 		return fmt.Errorf("setACL failed to pull exit error while %s %s access on %s to sid %s, %v", access, perm, file, sid, err)
 	}
 	return nil
+}
+
+// isIgnorableICACLSError reports whether an error returned by icacls can be
+// safely ignored. icacls exits with error 1798 when it tries to set an ACL for
+// a SID that does not exist, which only happens for certain permissions needed
+// on later versions of Windows.
+func isIgnorableICACLSError(err error) bool {
+	err1, ok := err.(*exec.ExitError)
+	if !ok {
+		return false
+	}
+	return strings.Contains(err1.Error(), "1798")
 }
 
 // Key opens a handle to an existing private key and returns key.
